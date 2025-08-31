@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreamVault</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  body { font-family: Arial, sans-serif; text-align: center; padding: 20px; background: #121212; color: #fff; }
+  h1 { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .logo { width: 40px; height: 40px; }
+  input, select { padding: 10px; margin: 10px 0; border-radius: 5px; border: 1px solid #ccc; width: 80%; max-width: 400px; }
+  button { padding: 10px 20px; margin: 10px; cursor: pointer; border: none; border-radius: 5px; background: #ff4500; color: white; font-size: 16px; }
+  .item { border: 1px solid #444; border-radius: 5px; padding: 10px; margin: 10px auto; max-width: 400px; text-align: left; display: flex; justify-content: space-between; align-items: center; background: #1e1e1e; flex-direction: column; gap: 5px; }
+  .progress { width: 100%; background: #333; border-radius: 5px; overflow: hidden; height: 10px; }
+  .progress-bar { width: 0%; height: 100%; background: #ff4500; }
+  h2 { margin-top: 30px; }
+  video { width: 100%; max-width: 400px; margin-top: 10px; border-radius: 5px; }
+</style>
+</head>
+<body>
+
+<h1>
+  <svg class="logo" viewBox="0 0 64 64" fill="#ff4500" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="32" cy="32" r="30" stroke="#fff" stroke-width="4"/>
+    <polygon points="24,18 48,32 24,46" fill="#fff"/>
+  </svg>
+  StreamVault
+</h1>
+
+<p>Download and watch free & legal anime and movies directly offline!</p>
+
+<div class="category">
+  <select id="categorySelect" onchange="filterCategory()">
+    <option value="all">All</option>
+    <option value="anime">Anime</option>
+    <option value="movies">Movies</option>
+  </select>
+</div>
+
+<input type="text" id="searchInput" placeholder="Search files..." oninput="filterSearch()">
+
+<div id="fileList"></div>
+
+<h2>Offline Files</h2>
+<div id="offlineList"></div>
+
+<video id="player" controls style="display:none;"></video>
+
+<script>
+// Register Service Worker for full offline support
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => console.log('Service Worker registered.'));
+}
+
+// Sample legal download links
+const files = [
+  { name: "Big Buck Bunny", category: "movies", url: "https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_480p_surround-fix.avi" },
+  { name: "Sintel", category: "movies", url: "https://media.xiph.org/sintel/sintel-2010-480p.mp4" },
+  { name: "OpenAnimeSample", category: "anime", url: "https://sample-videos.com/video123/anime.mp4" }
+];
+
+// IndexedDB setup
+let db;
+const request = indexedDB.open('StreamVaultDB',1);
+request.onupgradeneeded = e => e.target.result.createObjectStore('files',{keyPath:'url'});
+request.onsuccess = e => { db = e.target.result; renderOfflineFiles(); };
+
+// Render file list
+function renderFiles(list) {
+  const container = document.getElementById('fileList');
+  container.innerHTML = '';
+  if(list.length === 0) { container.innerHTML = '<p>No files found.</p>'; return; }
+  list.forEach(file => {
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = `
+      <strong>${file.name}</strong> 
+      <span id="size-${file.name.replace(/\s/g,'')}">Calculating size...</span>
+      <div class="progress"><div class="progress-bar" id="progress-${file.name.replace(/\s/g,'')}"></div></div>
+      <button onclick="downloadFile('${file.url}','${file.name.replace(/\s/g,'')}')">Download</button>
+    `;
+    container.appendChild(div);
+    fetchFileSize(file.url, file.name.replace(/\s/g,''));
+  });
+}
+
+// File size fetch
+async function fetchFileSize(url, id) {
+  try {
+    const res = await fetch(url, { method: 'HEAD' });
+    const size = res.headers.get('content-length');
+    document.getElementById('size-' + id).innerText = size ? (size/1024/1024).toFixed(2) + ' MB' : 'Unknown size';
+  } catch { document.getElementById('size-' + id).innerText = 'Error'; }
+}
+
+// Download with progress & save offline
+async function downloadFile(url, id) {
+  try {
+    const response = await fetch(url);
+    if(!response.ok) throw new Error('Failed to fetch file');
+    const reader = response.body.getReader();
+    const contentLength = +response.headers.get('content-length');
+    let receivedLength = 0;
+    const chunks = [];
+    while(true){
+      const {done,value} = await reader.read();
+      if(done) break;
+      chunks.push(value);
+      receivedLength += value.length;
+      document.getElementById('progress-' + id).style.width = ((receivedLength/contentLength)*100)+'%';
+    }
+    const blob = new Blob(chunks);
+    saveOffline(url, blob);
+    renderOfflineFiles();
+    alert('Download completed!');
+  } catch(e) { alert('Error: '+e.message); }
+}
+
+// IndexedDB offline save
+function saveOffline(url, blob) {
+  const tx = db.transaction('files','readwrite');
+  const store = tx.objectStore('files');
+  store.put({url, blob});
+}
+
+// Render offline files with playback
+function renderOfflineFiles() {
+  const container = document.getElementById('offlineList');
+  container.innerHTML = '';
+  if(!db) return;
+  const tx = db.transaction('files','readonly');
+  const store = tx.objectStore('files');
+  store.openCursor().onsuccess = e => {
+    const cursor = e.target.result;
+    if(cursor){
+      const div = document.createElement('div');
+      div.className = 'item';
+      div.innerHTML = `
+        <strong>${cursor.value.url.split('/').pop()}</strong>
+        <button onclick="playOffline('${cursor.value.url}')">Play</button>
+      `;
+      container.appendChild(div);
+      cursor.continue();
+    }
+  };
+}
+
+// Play offline video
+function playOffline(url) {
+  const tx = db.transaction('files','readonly');
+  const store = tx.objectStore('files');
+  store.get(url).onsuccess = e => {
+    const blob = e.target.result.blob;
+    const player = document.getElementById('player');
+    player.src = URL.createObjectURL(blob);
+    player.style.display = 'block';
+    player.play();
+  };
+}
+
+// Filters
+function filterCategory() {
+  const category = document.getElementById('categorySelect').value;
+  const filtered = category === 'all' ? files : files.filter(f => f.category === category);
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  renderFiles(filtered.filter(f => f.name.toLowerCase().includes(search)));
+}
+function filterSearch() { filterCategory(); }
+
+// Initial render
+renderFiles(files);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "StreamVault",
+  "short_name": "StreamVault",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#ff4500",
+  "icons": [
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNjQgNjQiIGZpbGw9IiNmZjQ1MDAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMzAiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI0Ii8+PHBvbHlnb24gcG9pbnRzPSIyNCwxOCA0OCwzMiAyNCw0NiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg==",
+      "sizes": "64x64",
+      "type": "image/svg+xml"
+    }
+  ]
+}
